@@ -230,15 +230,12 @@ function renderRentals() {
                 label += calcDetail;
                 if (item.compensationAmount > 0) {
                   label += ` → 赔付 <span class="money">${money(item.compensationAmount)}</span>`;
+                  if (priceChanged && snapshotPrice != null && currentPrice != null) {
+                    label += ` <span class="price-diff-tip">已调价（下单 ${money(snapshotPrice)} → 当前 ${money(currentPrice)}，赔付按下单价计算）</span>`;
+                  }
                 }
               } else if (snapshotPrice != null) {
                 label += `（下单时替换价 ${money(snapshotPrice)}）`;
-              }
-              if (priceChanged) {
-                const diffText = snapshotPrice != null && currentPrice != null
-                  ? `已调价（下单 ${money(snapshotPrice)} → 当前 ${money(currentPrice)}，赔付按下单价计算）`
-                  : '已调价';
-                label += ` <span class="price-diff-tip">${diffText}</span>`;
               }
               return label;
             }).join('，');
@@ -285,21 +282,23 @@ function renderReturns() {
               const priceChanged = item.replacementValueChanged;
               const baseValue = snapshotPrice ?? currentPrice ?? item.deposit;
               const baseLabel = snapshotPrice != null ? '下单时替换价' : '当前替换价';
-              let priceDiffHtml = '';
-              if (priceChanged && snapshotPrice != null && currentPrice != null) {
-                priceDiffHtml = `<span class="price-diff-tip">⚠️ 已调价：${baseLabel} ${money(snapshotPrice)} ≠ 当前替换价 ${money(currentPrice)}，赔付将按下单价 ${money(snapshotPrice)} 计算</span>`;
-              } else if (snapshotPrice != null) {
-                priceDiffHtml = `<span class="meta">${baseLabel}：${money(snapshotPrice)}，赔付计算公式：${money(snapshotPrice)} × 数量 × 损耗比例</span>`;
+              let priceInfoHtml = '';
+              if (snapshotPrice != null) {
+                priceInfoHtml = `<span class="meta price-info">${baseLabel}：${money(snapshotPrice)}，赔付计算公式：${money(snapshotPrice)} × 数量 × 损耗比例</span>`;
               } else {
-                priceDiffHtml = `<span class="meta">当前替换价：${money(currentPrice ?? item.deposit)}（无下单时价格快照，将按当前价计算）</span>`;
+                priceInfoHtml = `<span class="meta price-info">当前替换价：${money(currentPrice ?? item.deposit)}（无下单时价格快照，将按当前价计算）</span>`;
               }
               const maxCompensation = Math.min(item.depositAmount, baseValue * item.quantity);
+              const priceChangedAttr = (priceChanged && snapshotPrice != null && currentPrice != null) ? 'true' : 'false';
+              const snapshotAttr = snapshotPrice ?? '';
+              const currentAttr = currentPrice ?? '';
               return `
-          <div class="return-item" data-item-id="${item.id}" data-snapshot-price="${snapshotPrice ?? ''}" data-current-price="${currentPrice ?? ''}" data-quantity="${item.quantity}" data-deposit-amount="${item.depositAmount}">
+          <div class="return-item" data-item-id="${item.id}" data-snapshot-price="${snapshotAttr}" data-current-price="${currentAttr}" data-quantity="${item.quantity}" data-deposit-amount="${item.depositAmount}" data-price-changed="${priceChangedAttr}">
             <div>
               <strong>${item.propName} x${item.quantity}</strong>
               <div class="meta">单项押金 ${money(item.depositAmount)}，最高赔付 ${money(maxCompensation)}</div>
-              ${priceDiffHtml}
+              ${priceInfoHtml}
+              <span class="price-diff-tip price-diff-alert" style="display:none;"></span>
               <div class="comp-calc-preview" style="margin-top: 6px; font-size: 13px; color: var(--muted);">
                 预计赔付：<span class="money" style="color: var(--ink); font-weight: 700;">${money(0)}</span>
                 <span class="calc-formula" style="margin-left: 8px; opacity: 0.8;"></span>
@@ -335,15 +334,24 @@ function renderReturns() {
         const currentPrice = item.dataset.currentPrice ? Number(item.dataset.currentPrice) : null;
         const quantity = Number(item.dataset.quantity);
         const depositAmount = Number(item.dataset.depositAmount);
+        const priceChanged = item.dataset.priceChanged === 'true';
         const damageLevel = e.target.value;
         const ratio = damageRatios[damageLevel] || 0;
         const baseValue = snapshotPrice ?? currentPrice ?? depositAmount / quantity;
         const compensation = Math.min(depositAmount, Math.round(baseValue * quantity * ratio));
         const preview = item.querySelector('.comp-calc-preview .money');
         const formula = item.querySelector('.calc-formula');
+        const diffAlert = item.querySelector('.price-diff-alert');
         preview.textContent = money(compensation);
         const baseLabel = snapshotPrice != null ? '下单时替换价' : '当前替换价';
         formula.textContent = `（${money(baseValue)} × ${quantity} × ${(ratio * 100).toFixed(0)}% = ${money(compensation)}）`;
+
+        if (compensation > 0 && priceChanged && snapshotPrice != null && currentPrice != null) {
+          diffAlert.textContent = `⚠️ 已调价：${baseLabel} ${money(snapshotPrice)} ≠ 当前替换价 ${money(currentPrice)}，赔付按下单价 ${money(snapshotPrice)} 计算`;
+          diffAlert.style.display = 'inline-block';
+        } else {
+          diffAlert.style.display = 'none';
+        }
       });
     });
   });
