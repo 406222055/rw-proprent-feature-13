@@ -13,6 +13,14 @@ CREATE TABLE props (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE replacement_value_history (
+  id TEXT PRIMARY KEY,
+  prop_id TEXT NOT NULL REFERENCES props(id) ON DELETE CASCADE,
+  old_value INTEGER,
+  new_value INTEGER NOT NULL,
+  changed_at TEXT NOT NULL
+);
+
 CREATE TABLE rentals (
   id TEXT PRIMARY KEY,
   order_no TEXT NOT NULL UNIQUE,
@@ -40,6 +48,7 @@ CREATE TABLE rental_items (
   quantity INTEGER NOT NULL CHECK (quantity > 0),
   daily_rate INTEGER NOT NULL CHECK (daily_rate >= 0),
   deposit INTEGER NOT NULL CHECK (deposit >= 0),
+  replacement_value_snapshot INTEGER,
   days INTEGER NOT NULL CHECK (days > 0),
   rent_amount INTEGER NOT NULL CHECK (rent_amount >= 0),
   deposit_amount INTEGER NOT NULL CHECK (deposit_amount >= 0),
@@ -52,6 +61,7 @@ CREATE INDEX idx_rentals_status ON rentals(status);
 CREATE INDEX idx_rentals_dates ON rentals(start_date, end_date);
 CREATE INDEX idx_rental_items_rental ON rental_items(rental_id);
 CREATE INDEX idx_rental_items_prop ON rental_items(prop_id);
+CREATE INDEX idx_replacement_value_history_prop ON replacement_value_history(prop_id);
 
 INSERT INTO props (id, code, name, category, replacement_value, daily_rate, deposit, stock_total, stock_available, condition_note, status, created_at) VALUES
 ('prop-camera-01', 'P-CAM-001', '复古手持摄影机', '电子道具', 6800, 260, 2000, 2, 2, '外壳做旧，镜头盖可拆', 'available', '2026-06-15T00:00:00.000Z'),

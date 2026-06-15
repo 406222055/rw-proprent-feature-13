@@ -38,6 +38,45 @@ async function writeStore(store) {
   await writeFile(dataFile, `${JSON.stringify(store, null, 2)}\n`, 'utf8');
 }
 
+async function migrateData() {
+  const store = await readStore();
+  let migrated = false;
+
+  for (const prop of store.props) {
+    if (!Array.isArray(prop.replacementValueHistory)) {
+      prop.replacementValueHistory = [
+        { oldValue: null, newValue: prop.replacementValue, changedAt: prop.createdAt || new Date().toISOString() }
+      ];
+      migrated = true;
+    }
+  }
+
+  for (const rental of store.rentals) {
+    for (const item of rental.items) {
+      if (item.replacementValueSnapshot == null) {
+        const prop = store.props.find((p) => p.id === item.propId);
+        if (prop) {
+          const historyBeforeRental = (prop.replacementValueHistory || []).filter(
+            (h) => h.changedAt <= rental.createdAt
+          );
+          if (historyBeforeRental.length > 0) {
+            item.replacementValueSnapshot = historyBeforeRental[historyBeforeRental.length - 1].newValue;
+          } else {
+            item.replacementValueSnapshot = prop.replacementValue;
+          }
+          migrated = true;
+        }
+      }
+    }
+  }
+
+  if (migrated) {
+    await writeStore(store);
+    console.log('Data migration completed: added replacementValueHistory and replacementValueSnapshot');
+  }
+  return store;
+}
+
 function sendJson(res, statusCode, payload) {
   res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(payload));
@@ -104,10 +143,15 @@ async function readBody(req) {
 function enrichRental(rental, props) {
   return {
     ...rental,
-    items: rental.items.map((item) => ({
-      ...item,
-      prop: props.find((prop) => prop.id === item.propId) || null
-    }))
+    items: rental.items.map((item) => {
+      const prop = props.find((p) => p.id === item.propId) || null;
+      return {
+        ...item,
+        prop,
+        currentReplacementValue: prop?.replacementValue ?? null,
+        replacementValueChanged: item.replacementValueSnapshot != null && prop != null && item.replacementValueSnapshot !== prop.replacementValue
+      };
+    })
   };
 }
 
@@ -130,12 +174,16 @@ function getSummary(store) {
 }
 
 function createProp(store, payload) {
+  const replacementValue = toNumber(payload.replacementValue, 'replacementValue');
   const prop = {
     id: makeId('prop'),
     code: requireText(payload, 'code'),
     name: requireText(payload, 'name'),
     category: requireText(payload, 'category'),
-    replacementValue: toNumber(payload.replacementValue, 'replacementValue'),
+    replacementValue,
+    replacementValueHistory: [
+      { oldValue: null, newValue: replacementValue, changedAt: new Date().toISOString() }
+    ],
     dailyRate: toNumber(payload.dailyRate, 'dailyRate'),
     deposit: toNumber(payload.deposit, 'deposit'),
     stockTotal: toNumber(payload.stockTotal, 'stockTotal'),
@@ -210,6 +258,7 @@ function createRental(store, payload) {
       quantity,
       dailyRate: prop.dailyRate,
       deposit: prop.deposit,
+      replacementValueSnapshot: prop.replacementValue,
       days,
       rentAmount,
       depositAmount,
@@ -221,6 +270,28 @@ function createRental(store, payload) {
 
   store.rentals.unshift(rental);
   return rental;
+}
+
+function updateReplacementValue(store, propId, payload) {
+  const prop = store.props.find((item) => item.id === propId);
+  if (!prop) {
+    throw notFound('道具不存在');
+  }
+  const newValue = toNumber(payload.replacementValue, 'replacementValue');
+  if (newValue === prop.replacementValue) {
+    return prop;
+  }
+  const oldValue = prop.replacementValue;
+  prop.replacementValue = newValue;
+  if (!Array.isArray(prop.replacementValueHistory)) {
+    prop.replacementValueHistory = [];
+  }
+  prop.replacementValueHistory.push({
+    oldValue,
+    newValue,
+    changedAt: new Date().toISOString()
+  });
+  return prop;
 }
 
 function returnRental(store, rentalId, payload) {
@@ -239,7 +310,7 @@ function returnRental(store, rentalId, payload) {
     const prop = store.props.find((current) => current.id === item.propId);
     const input = returns.find((current) => current.itemId === item.id) || {};
     const damageLevel = damageRatios[input.damageLevel] === undefined ? 'none' : input.damageLevel;
-    const baseValue = prop?.replacementValue || item.deposit;
+    const baseValue = item.replacementValueSnapshot ?? prop?.replacementValue ?? item.deposit;
     const compensationAmount = Math.min(
       item.depositAmount,
       Math.round(baseValue * item.quantity * damageRatios[damageLevel])
@@ -288,6 +359,14 @@ async function handleApi(req, res, pathname) {
     await writeStore(store);
     return sendJson(res, 201, prop);
   }
+
+  const propReplaceMatch = pathname.match(/^\/api\/props\/([^/]+)\/replacement-value$/);
+  if (method === 'PUT' && propReplaceMatch) {
+    const prop = updateReplacementValue(store, propReplaceMatch[1], await readBody(req));
+    await writeStore(store);
+    return sendJson(res, 200, prop);
+  }
+
   if (method === 'GET' && pathname === '/api/rentals') {
     return sendJson(res, 200, store.rentals.map((rental) => enrichRental(rental, store.props)));
   }
@@ -341,6 +420,11 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(port, () => {
-  console.log(`rw-proprent is running at http://localhost:${port}`);
+migrateData().then(() => {
+  server.listen(port, () => {
+    console.log(`rw-proprent is running at http://localhost:${port}`);
+  });
+}).catch((error) => {
+  console.error('Data migration failed:', error);
+  process.exit(1);
 });

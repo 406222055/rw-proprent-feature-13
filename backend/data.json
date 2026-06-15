@@ -5,13 +5,25 @@
       "code": "P-CAM-001",
       "name": "复古手持摄影机",
       "category": "电子道具",
-      "replacementValue": 6800,
+      "replacementValue": 7500,
+      "replacementValueHistory": [
+        {
+          "oldValue": null,
+          "newValue": 6800,
+          "changedAt": "2026-06-15T00:00:00.000Z"
+        },
+        {
+          "oldValue": 6800,
+          "newValue": 7500,
+          "changedAt": "2026-06-15T07:33:41.980Z"
+        }
+      ],
       "dailyRate": 260,
       "deposit": 2000,
       "stockTotal": 2,
-      "stockAvailable": 2,
+      "stockAvailable": 0,
       "conditionNote": "外壳做旧，镜头盖可拆",
-      "status": "available",
+      "status": "rented_out",
       "createdAt": "2026-06-15T00:00:00.000Z"
     },
     {
@@ -20,10 +32,17 @@
       "name": "欧式雕花扶手椅",
       "category": "家具陈设",
       "replacementValue": 3200,
+      "replacementValueHistory": [
+        {
+          "oldValue": null,
+          "newValue": 3200,
+          "changedAt": "2026-06-15T00:00:00.000Z"
+        }
+      ],
       "dailyRate": 180,
       "deposit": 900,
       "stockTotal": 4,
-      "stockAvailable": 4,
+      "stockAvailable": 2,
       "conditionNote": "椅背左侧有轻微划痕",
       "status": "available",
       "createdAt": "2026-06-15T00:00:00.000Z"
@@ -34,6 +53,13 @@
       "name": "橡胶长剑",
       "category": "动作道具",
       "replacementValue": 900,
+      "replacementValueHistory": [
+        {
+          "oldValue": null,
+          "newValue": 900,
+          "changedAt": "2026-06-15T00:00:00.000Z"
+        }
+      ],
       "dailyRate": 80,
       "deposit": 300,
       "stockTotal": 8,
@@ -43,5 +69,111 @@
       "createdAt": "2026-06-15T00:00:00.000Z"
     }
   ],
-  "rentals": []
+  "rentals": [
+    {
+      "id": "rental-mqewcmy9-j1frp5",
+      "orderNo": "RO20260615003",
+      "crewName": "东城故事剧组",
+      "contactName": "王制片",
+      "contactPhone": "13700000003",
+      "sceneName": "办公室内景",
+      "startDate": "2026-06-22",
+      "endDate": "2026-06-26",
+      "status": "rented",
+      "rentTotal": 1800,
+      "depositTotal": 1800,
+      "compensationTotal": 0,
+      "paidTotal": 0,
+      "note": "",
+      "createdAt": "2026-06-15T07:33:34.641Z",
+      "returnedAt": null,
+      "items": [
+        {
+          "id": "item-mqewcmy9-487qs3",
+          "propId": "prop-chair-01",
+          "propName": "欧式雕花扶手椅",
+          "quantity": 2,
+          "dailyRate": 180,
+          "deposit": 900,
+          "replacementValueSnapshot": 3200,
+          "days": 5,
+          "rentAmount": 1800,
+          "depositAmount": 1800,
+          "returnCondition": "",
+          "damageLevel": "none",
+          "compensationAmount": 0
+        }
+      ]
+    },
+    {
+      "id": "rental-mqewcmy2-o6kxn5",
+      "orderNo": "RO20260615002",
+      "crewName": "南城旧梦剧组",
+      "contactName": "李导演",
+      "contactPhone": "13900000002",
+      "sceneName": "老街外景",
+      "startDate": "2026-06-20",
+      "endDate": "2026-06-25",
+      "status": "rented",
+      "rentTotal": 1560,
+      "depositTotal": 2000,
+      "compensationTotal": 0,
+      "paidTotal": 0,
+      "note": "",
+      "createdAt": "2026-06-15T07:33:34.634Z",
+      "returnedAt": null,
+      "items": [
+        {
+          "id": "item-mqewcmy2-y6asyo",
+          "propId": "prop-camera-01",
+          "propName": "复古手持摄影机",
+          "quantity": 1,
+          "dailyRate": 260,
+          "deposit": 2000,
+          "replacementValueSnapshot": 6800,
+          "days": 6,
+          "rentAmount": 1560,
+          "depositAmount": 2000,
+          "returnCondition": "",
+          "damageLevel": "none",
+          "compensationAmount": 0
+        }
+      ]
+    },
+    {
+      "id": "rental-mqewc8l0-hwgj8u",
+      "orderNo": "RO20260615001",
+      "crewName": "北城夜戏剧组",
+      "contactName": "张制片",
+      "contactPhone": "13800000001",
+      "sceneName": "咖啡馆内景",
+      "startDate": "2026-06-15",
+      "endDate": "2026-06-18",
+      "status": "rented",
+      "rentTotal": 1040,
+      "depositTotal": 2000,
+      "compensationTotal": 0,
+      "paidTotal": 0,
+      "note": "",
+      "createdAt": "2026-06-15T07:33:16.020Z",
+      "returnedAt": null,
+      "items": [
+        {
+          "id": "item-mqewc8l0-ngv0sc",
+          "propId": "prop-camera-01",
+          "propName": "复古手持摄影机",
+          "quantity": 1,
+          "dailyRate": 260,
+          "deposit": 2000,
+          "replacementValueSnapshot": 6800,
+          "days": 4,
+          "rentAmount": 1040,
+          "depositAmount": 2000,
+          "returnCondition": "",
+          "damageLevel": "none",
+          "compensationAmount": 0
+        }
+      ]
+    }
+  ]
 }

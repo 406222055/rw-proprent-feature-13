@@ -30,6 +30,14 @@ const api = {
       body: JSON.stringify(payload)
     });
     return parseResponse(response);
+  },
+  async put(path, payload) {
+    const response = await fetch(path, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    return parseResponse(response);
   }
 };
 
@@ -123,7 +131,20 @@ function renderStockAlerts() {
 function renderProps() {
   document.querySelector('#propCards').innerHTML = state.props
     .map(
-      (prop) => `
+      (prop) => {
+        const history = (prop.replacementValueHistory || []).slice().reverse().slice(0, 5);
+        const historyHtml = history.length > 1
+          ? `<div class="price-history">
+              <span class="history-label">变更记录</span>
+              ${history.map((record) => {
+                const oldVal = record.oldValue != null ? money(record.oldValue) : '—';
+                const dateStr = new Date(record.changedAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+                return `<span class="history-row">${oldVal} → ${money(record.newValue)} <span class="history-date">${dateStr}</span></span>`;
+              }).join('')}
+              ${prop.replacementValueHistory.length > 5 ? `<span class="history-more">共 ${prop.replacementValueHistory.length} 条记录</span>` : ''}
+            </div>`
+          : '';
+        return `
       <article class="prop-card">
         <header>
           <div>
@@ -134,12 +155,42 @@ function renderProps() {
         </header>
         <div class="line-list">
           <span>日租金 <span class="money">${money(prop.dailyRate)}</span>，押金 <span class="money">${money(prop.deposit)}</span></span>
-          <span>替换价 ${money(prop.replacementValue)}</span>
+          <span>替换价 <span class="money">${money(prop.replacementValue)}</span>
+            <button type="button" class="secondary-action price-edit-btn" data-prop-id="${prop.id}" data-current-value="${prop.replacementValue}">调价</button>
+          </span>
           <span>${prop.conditionNote || '暂无成色备注'}</span>
         </div>
-      </article>`
+        ${historyHtml}
+        <div class="price-edit-form" id="priceEdit-${prop.id}" style="display:none">
+          <label>新替换价<input type="number" min="0" name="newReplacementValue" value="${prop.replacementValue}" /></label>
+          <button type="button" class="primary-action confirm-price-btn" data-prop-id="${prop.id}">确认调价</button>
+          <button type="button" class="secondary-action cancel-price-btn" data-prop-id="${prop.id}">取消</button>
+        </div>
+      </article>`;
+      }
     )
     .join('');
+
+  document.querySelectorAll('.price-edit-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const propId = btn.dataset.propId;
+      document.getElementById(`priceEdit-${propId}`).style.display = 'flex';
+    });
+  });
+  document.querySelectorAll('.cancel-price-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const propId = btn.dataset.propId;
+      document.getElementById(`priceEdit-${propId}`).style.display = 'none';
+    });
+  });
+  document.querySelectorAll('.confirm-price-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const propId = btn.dataset.propId;
+      const form = document.getElementById(`priceEdit-${propId}`);
+      const newValue = Number(form.querySelector('[name="newReplacementValue"]').value);
+      handleReplacementValueUpdate(propId, newValue).catch((error) => toast(error.message));
+    });
+  });
 }
 
 function renderRentalPicker() {
@@ -164,7 +215,34 @@ function renderRentals() {
   document.querySelector('#rentalCards').innerHTML = state.rentals.length
     ? state.rentals
         .map(
-          (rental) => `
+          (rental) => {
+            const itemDetails = rental.items.map((item) => {
+              const snapshotPrice = item.replacementValueSnapshot;
+              const currentPrice = item.currentReplacementValue;
+              const priceChanged = item.replacementValueChanged;
+              const damageRatio = damageRatios[item.damageLevel] || 0;
+              let label = `${item.propName} x${item.quantity}`;
+              if (rental.status === 'returned') {
+                const baseValue = snapshotPrice ?? currentPrice ?? item.deposit;
+                const calcDetail = snapshotPrice != null
+                  ? `（下单时替换价 ${money(snapshotPrice)} × ${(damageRatio * 100).toFixed(0)}%）`
+                  : `（替换价 ${money(baseValue)} × ${(damageRatio * 100).toFixed(0)}%）`;
+                label += calcDetail;
+                if (item.compensationAmount > 0) {
+                  label += ` → 赔付 <span class="money">${money(item.compensationAmount)}</span>`;
+                }
+              } else if (snapshotPrice != null) {
+                label += `（下单时替换价 ${money(snapshotPrice)}）`;
+              }
+              if (priceChanged) {
+                const diffText = snapshotPrice != null && currentPrice != null
+                  ? `已调价（下单 ${money(snapshotPrice)} → 当前 ${money(currentPrice)}，赔付按下单价计算）`
+                  : '已调价';
+                label += ` <span class="price-diff-tip">${diffText}</span>`;
+              }
+              return label;
+            }).join('，');
+            return `
       <article class="rental-card">
         <header>
           <div>
@@ -175,10 +253,11 @@ function renderRentals() {
         </header>
         <div class="line-list">
           <span>${rental.startDate} 至 ${rental.endDate}</span>
-          <span>${rental.items.map((item) => `${item.propName} x${item.quantity}`).join('，')}</span>
+          <span>${itemDetails}</span>
           <span>租金 <span class="money">${money(rental.rentTotal)}</span>，押金 <span class="money">${money(rental.depositTotal)}</span>，赔付 <span class="money">${money(rental.compensationTotal)}</span></span>
         </div>
-      </article>`
+      </article>`;
+          }
         )
         .join('')
     : '<div class="empty">暂无租赁单</div>';
@@ -200,21 +279,42 @@ function renderReturns() {
         </header>
         ${rental.items
           .map(
-            (item) => `
-          <div class="return-item" data-item-id="${item.id}">
+            (item) => {
+              const snapshotPrice = item.replacementValueSnapshot;
+              const currentPrice = item.currentReplacementValue;
+              const priceChanged = item.replacementValueChanged;
+              const baseValue = snapshotPrice ?? currentPrice ?? item.deposit;
+              const baseLabel = snapshotPrice != null ? '下单时替换价' : '当前替换价';
+              let priceDiffHtml = '';
+              if (priceChanged && snapshotPrice != null && currentPrice != null) {
+                priceDiffHtml = `<span class="price-diff-tip">⚠️ 已调价：${baseLabel} ${money(snapshotPrice)} ≠ 当前替换价 ${money(currentPrice)}，赔付将按下单价 ${money(snapshotPrice)} 计算</span>`;
+              } else if (snapshotPrice != null) {
+                priceDiffHtml = `<span class="meta">${baseLabel}：${money(snapshotPrice)}，赔付计算公式：${money(snapshotPrice)} × 数量 × 损耗比例</span>`;
+              } else {
+                priceDiffHtml = `<span class="meta">当前替换价：${money(currentPrice ?? item.deposit)}（无下单时价格快照，将按当前价计算）</span>`;
+              }
+              const maxCompensation = Math.min(item.depositAmount, baseValue * item.quantity);
+              return `
+          <div class="return-item" data-item-id="${item.id}" data-snapshot-price="${snapshotPrice ?? ''}" data-current-price="${currentPrice ?? ''}" data-quantity="${item.quantity}" data-deposit-amount="${item.depositAmount}">
             <div>
               <strong>${item.propName} x${item.quantity}</strong>
-              <div class="meta">单项押金 ${money(item.depositAmount)}</div>
+              <div class="meta">单项押金 ${money(item.depositAmount)}，最高赔付 ${money(maxCompensation)}</div>
+              ${priceDiffHtml}
+              <div class="comp-calc-preview" style="margin-top: 6px; font-size: 13px; color: var(--muted);">
+                预计赔付：<span class="money" style="color: var(--ink); font-weight: 700;">${money(0)}</span>
+                <span class="calc-formula" style="margin-left: 8px; opacity: 0.8;"></span>
+              </div>
             </div>
             <label>损耗程度
-              <select name="damageLevel">
+              <select name="damageLevel" class="damage-level-select">
                 ${Object.entries(damageLabels)
-                  .map(([value, label]) => `<option value="${value}">${label}</option>`)
+                  .map(([value, label]) => `<option value="${value}">${label}（${(damageRatios[value] * 100).toFixed(0)}%）</option>`)
                   .join('')}
               </select>
             </label>
             <label>归还备注<input name="returnCondition" placeholder="划痕、缺件或已清点" /></label>
-          </div>`
+          </div>`;
+            }
           )
           .join('')}
         <div class="actions">
@@ -228,6 +328,24 @@ function renderReturns() {
 
   document.querySelectorAll('.return-card').forEach((form) => {
     form.addEventListener('submit', handleReturnSubmit);
+    form.querySelectorAll('.damage-level-select').forEach((select) => {
+      select.addEventListener('change', (e) => {
+        const item = e.target.closest('.return-item');
+        const snapshotPrice = item.dataset.snapshotPrice ? Number(item.dataset.snapshotPrice) : null;
+        const currentPrice = item.dataset.currentPrice ? Number(item.dataset.currentPrice) : null;
+        const quantity = Number(item.dataset.quantity);
+        const depositAmount = Number(item.dataset.depositAmount);
+        const damageLevel = e.target.value;
+        const ratio = damageRatios[damageLevel] || 0;
+        const baseValue = snapshotPrice ?? currentPrice ?? depositAmount / quantity;
+        const compensation = Math.min(depositAmount, Math.round(baseValue * quantity * ratio));
+        const preview = item.querySelector('.comp-calc-preview .money');
+        const formula = item.querySelector('.calc-formula');
+        preview.textContent = money(compensation);
+        const baseLabel = snapshotPrice != null ? '下单时替换价' : '当前替换价';
+        formula.textContent = `（${money(baseValue)} × ${quantity} × ${(ratio * 100).toFixed(0)}% = ${money(compensation)}）`;
+      });
+    });
   });
 }
 
@@ -283,6 +401,16 @@ async function handleReturnSubmit(event) {
 
   await api.post(`/api/rentals/${form.dataset.rentalId}/return`, payload);
   toast('归还已确认，赔付金额已计算');
+  await loadData();
+}
+
+async function handleReplacementValueUpdate(propId, newValue) {
+  if (!Number.isFinite(newValue) || newValue < 0) {
+    toast('替换价必须是非负数字');
+    return;
+  }
+  await api.put(`/api/props/${propId}/replacement-value`, { replacementValue: newValue });
+  toast('替换价已更新，变更已记录');
   await loadData();
 }
 
